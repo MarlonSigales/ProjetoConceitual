@@ -335,3 +335,6 @@ confere e completa; o sistema avisa o que falta (pendências) e para onde voltar
    Rodada N" quando resolvido; as notas que a equipe mudar ficam. Vão também para o Gestão (FMEA do preliminar).
 63 [resolvido] Aberto dentro do Gestão (?gp=1): o Início diz que as especificações vêm do QFD do projeto e se atualizam
    sozinhas (em vez de "importado em").
+64 [resolvido] Ao abrir um ZIP, importar um QFD, carregar o exemplo ou começar um projeto novo, pergunta se é um projeto novo
+   (todos os campos limpos antes; nada do projeto aberto passa) ou o mesmo e, com a nuvem ligada, se salva na mesma pasta do
+   MEGA, numa pasta nova ou neste computador. Projeto novo com o nome da pasta anterior ganha pasta própria (com data).
