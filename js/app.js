@@ -231,10 +231,10 @@ const ACOES = {
     'novo': () => novoProjeto(),
     'ir-nuvem': () => { location.hash = '#/inicio'; setTimeout(() => { const c = $('.cartao-nuvem'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 100); },
     'tour': () => { location.hash = '#/inicio'; setTimeout(() => iniciarTour(true), 700); },
-    'qfd-navegador': () => {
+    'qfd-navegador': async () => {
         const q = lerQFDDoNavegador();
         if (!q) { avisar('Não achei o QFD neste navegador. Use "Importar do QFD" com o arquivo de backup.', 'erro'); return; }
-        if (importarArquivoQFD({ name: `QFD deste navegador (${q.nome})` }, q.dados)) { PC.raiz.origemQFD.navegador = true; PC.raiz.origemQFD.qfdModificado = q.modificado; salvar(); renderPagina(true); }
+        if (await importarArquivoQFD({ name: `QFD deste navegador (${q.nome})` }, q.dados)) { PC.raiz.origemQFD.navegador = true; PC.raiz.origemQFD.qfdModificado = q.modificado; salvar(); renderPagina(true); }
     },
     'fechar-menu': () => { document.body.classList.remove('sidebar-aberta'); },
     'marcar-etapa': b => { if (!PC.p.etapasConcluidas.includes(b.dataset.id)) PC.p.etapasConcluidas.push(b.dataset.id); salvar(); },
@@ -289,6 +289,15 @@ async function baixarZip() {
     avisar('ZIP baixado: dados, fotos, diagramas (SVG) e relatório.');
 }
 
+/** Pergunta se o projeto é novo e onde salvar (armazenamento.js); sem ele, a confirmação simples de antes. */
+function perguntarTrocaProjeto(tipo) {
+    if (typeof perguntarTroca === 'function') return perguntarTroca(tipo);
+    if (!projetoTemConteudo(PC.raiz)) return Promise.resolve({ novo: true, nuvem: null });
+    if (tipo === 'qfd') return Promise.resolve(confirm('Este QFD é de um projeto novo? OK = projeto novo (campos limpos); Cancelar = atualizar o projeto aberto.') ? { novo: true } : { novo: false });
+    return Promise.resolve(confirm('Isto substitui o projeto atual neste navegador. Baixe o ZIP antes se quiser guardá-lo. Continuar?') ? { novo: true } : null);
+}
+async function depoisDaTrocaProjeto() { if (typeof depoisDaTroca === 'function') await depoisDaTroca(); }
+
 async function abrirProjeto() {
     const arq = await escolherArquivo('#arq-abrir');
     if (!arq) return;
@@ -296,11 +305,11 @@ async function abrirProjeto() {
         const t = JSON.parse((await arq.text()).replace(/^﻿/, ''));
         if (ehBackupQFD(t)) return importarArquivoQFD(arq, t);
     }
-    if (projetoTemConteudo(PC.raiz) && !confirm('Abrir este arquivo substitui o projeto atual neste navegador. Se quiser guardar o atual, baixe o ZIP antes. Continuar?')) return;
-    // as fotos do projeto anterior saem; as do arquivo entram
-    const anteriores = imagensUsadas(PC.raiz);
     const { dados, qfd } = await lerZipOuJson(arq);
     if (qfd) return importarArquivoQFD(arq, dados);
+    if (!(await perguntarTrocaProjeto('abrir'))) return;
+    // as fotos do projeto anterior saem; as do arquivo entram
+    const anteriores = imagensUsadas(PC.raiz);
     const novo = normalizarProjeto(dados);
     const usadas = new Set(imagensUsadas(novo));
     for (const id of anteriores) if (!usadas.has(id)) await Imagens.apagar(id);
@@ -309,6 +318,7 @@ async function abrirProjeto() {
     location.hash = '#/inicio';
     renderPagina();
     avisar(`Projeto "${novo.projeto.nome || 'sem nome'}" aberto.`);
+    await depoisDaTrocaProjeto();
 }
 
 async function importarDoQFD() {
@@ -318,20 +328,26 @@ async function importarDoQFD() {
     return importarArquivoQFD(arq, d);
 }
 
-function importarArquivoQFD(arq, d) {
+async function importarArquivoQFD(arq, d) {
     if (!ehBackupQFD(d)) throw new Error('Este arquivo não é um backup do Sistema QFD (Backup & Export → Exportar backup).');
-    if (projetoTemConteudo(PC.raiz) && !confirm('Atualizar o projeto atual com os dados deste QFD? O que você já fez aqui é mantido; as especificações vindas do QFD são atualizadas.')) return false;
+    const escolha = await perguntarTrocaProjeto('qfd');
+    if (!escolha) return false;
+    if (escolha.novo && projetoTemConteudo(PC.raiz)) { // projeto novo: limpa tudo antes de trazer o QFD (nada do anterior passa)
+        for (const id of imagensUsadas(PC.raiz)) await Imagens.apagar(id);
+        PC.substituir(criarProjetoVazio());
+    }
     const r = importarQFD(PC.raiz, d, arq.name);
     const feito = preencherTudo(PC.raiz);   // o que der para montar a partir do QFD já sai pronto (só completa o vazio)
     salvar();
     location.hash = '#/inicio';
     renderPagina();
     avisar(`QFD importado: ${r.especificacoes} especificação(ões), ${r.necessidades} necessidade(s), ${PC.raiz.concorrentes.length} concorrente(s). ${feito.length} item(ns) pré-preenchido(s): revise no Início.`, 'ok', 7000);
+    await depoisDaTrocaProjeto();
     return true;
 }
 
 async function carregarExemplo() {
-    if (projetoTemConteudo(PC.raiz) && !confirm('Carregar o exemplo substitui o projeto atual neste navegador. Baixe o ZIP antes se quiser guardá-lo. Continuar?')) return;
+    if (!(await perguntarTrocaProjeto('exemplo'))) return;
     for (const id of imagensUsadas(PC.raiz)) await Imagens.apagar(id);
     const p = await criarExemplo();
     PC.substituir(p);
@@ -339,15 +355,17 @@ async function carregarExemplo() {
     location.hash = '#/inicio';
     renderPagina();
     avisar('Exemplo carregado: roda de bicicleta urbana (continuação do exemplo do QFD).');
+    await depoisDaTrocaProjeto();
 }
 
 async function novoProjeto() {
-    if (projetoTemConteudo(PC.raiz) && !confirm('Começar um projeto novo apaga o atual deste navegador. Baixe o ZIP antes se quiser guardá-lo. Continuar?')) return;
+    if (!(await perguntarTrocaProjeto('novo'))) return;
     for (const id of imagensUsadas(PC.raiz)) await Imagens.apagar(id);
     PC.substituir(criarProjetoVazio());
     App.salvoEm = new Date();
     location.hash = '#/inicio';
     renderPagina();
+    await depoisDaTrocaProjeto();
 }
 
 // ============================================================================

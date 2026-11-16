@@ -683,3 +683,9 @@ body:not(.modo-nuvem) .so-nuvem { display: none !important; }
 .lista-aceite { margin: .3rem 0 .6rem 1.1rem; }
 .botoes-aceite { align-items: end; }
 .so-leitura-eletrica .editor-diagrama, .so-leitura-eletrica .dg-tela { opacity: .92; }
+
+/* pergunta ao trocar de projeto (novo? mesma pasta do MEGA?) */
+.opcao-radio { display: grid; grid-template-columns: auto 1fr; column-gap: .55rem; align-items: start; }
+.opcao-radio input { grid-row: span 2; margin-top: .25rem; }
+.opcao-radio:has(input:checked) { border-color: var(--verde); background: #eef7f4; }
+.janela-modo .botoes { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .4rem; }

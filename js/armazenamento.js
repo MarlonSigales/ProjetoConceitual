@@ -51,7 +51,11 @@ function agendarEnvio(ms = 6000) { clearTimeout(ARM.timer); ARM.timer = setTimeo
 
 /** Pasta do projeto na nuvem: fica fixa mesmo se o nome do projeto mudar. */
 function pastaDoProjeto(p) {
-    if (!p.nuvemPasta) p.nuvemPasta = nomeSeguro(p.projeto.nome || 'projeto-sem-nome');
+    if (!p.nuvemPasta) {
+        p.nuvemPasta = nomeSeguro(p.projeto.nome || 'projeto-sem-nome');
+        // projeto novo com o nome da pasta do projeto anterior (ex.: dois "sem nome"): pasta nova, para não misturar
+        if (ARM.pastaAnterior && p.nuvemPasta === ARM.pastaAnterior) p.nuvemPasta += '-' + carimboLocal();
+    }
     return p.nuvemPasta;
 }
 
@@ -313,3 +317,83 @@ window.addEventListener('beforeunload', e => {
 document.addEventListener('keydown', e => {
     if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.id === 'topbar-selo' && e.target.dataset.acao) { e.preventDefault(); ACOES['arm-salvar-agora'](); }
 });
+
+// ---------------------------------------------------------------- carregar outro projeto: é novo? mesma pasta do MEGA?
+
+/**
+ * Antes de abrir um ZIP, importar um QFD, carregar o exemplo ou começar um projeto novo, pergunta:
+ *  1) se é um projeto NOVO (todos os campos limpos) ou o MESMO projeto (abrir: versão do arquivo; QFD: atualiza o atual);
+ *  2) com a nuvem ligada, se salva na MESMA pasta do MEGA, numa pasta NOVA ou neste computador.
+ * Antes, importar um QFD com um projeto aberto juntava os dois, e um projeto novo podia cair na pasta do anterior.
+ * Devolve { novo, nuvem: 'mesma'|'nova'|'pc'|null } ou null (cancelado).
+ */
+function perguntarTroca(tipo) {
+    const tem = projetoTemConteudo(PC.raiz), nuvem = emNuvem(), pasta = pastaNuvemAtual();
+    const perguntaNovo = tipo === 'abrir' || tipo === 'qfd';
+    if (!tem && !nuvem) return Promise.resolve({ novo: true, nuvem: null });
+    return new Promise(ok => {
+        const fundo = document.createElement('div');
+        fundo.className = 'esb-fundo';
+        const opc = (nome, v, titulo, texto, marcado) => `<label class="opcao opcao-radio"><input type="radio" name="${nome}" value="${v}"${marcado ? ' checked' : ''}> <b>${titulo}</b><span>${texto}</span></label>`;
+        const textoMesmo = tipo === 'qfd' ? 'Atualiza o projeto aberto com o QFD; o que já foi feito aqui é mantido.' : 'Abre a versão do arquivo no lugar da atual.';
+        fundo.innerHTML = `<div class="esb-janela janela-modo" role="dialog" aria-modal="true" aria-labelledby="troca-titulo">
+            <h2 id="troca-titulo">${perguntaNovo ? 'Este é um projeto novo?' : tipo === 'exemplo' ? 'Carregar o exemplo' : 'Começar um projeto novo'}</h2>
+            ${tem ? `<p class="nota">Projeto aberto agora: <b>${esc(PC.raiz.projeto.nome || '(sem nome)')}</b>.${tipo !== 'qfd' ? ' Ele sai deste navegador: baixe o ZIP antes se quiser guardá-lo.' : ''}</p>` : ''}
+            ${perguntaNovo ? `<div class="opcoes-modo" data-grupo="novo">
+                ${opc('troca-novo', 'sim', '✚ Sim, é um projeto novo', 'Começa com todos os campos limpos e só então traz o arquivo. Nada do projeto aberto passa para ele.', true)}
+                ${opc('troca-novo', 'nao', '↻ Não, é o mesmo projeto', textoMesmo, false)}
+            </div>` : ''}
+            ${nuvem ? `<div class="opcoes-modo" data-grupo="nuvem">
+                <h3 style="margin:.4rem 0 0">Salvar na mesma pasta do MEGA (“${esc(pasta || '—')}”)?</h3>
+                ${opc('troca-nuvem', 'mesma', '☁ Sim, na mesma pasta', 'O projeto passa a ser a versão mais nova dessa pasta; as versões datadas anteriores continuam lá.', false)}
+                ${opc('troca-nuvem', 'nova', '☁ Não, numa pasta nova do MEGA', 'Cria outra pasta na nuvem da equipe, com o nome do projeto.', true)}
+                ${opc('troca-nuvem', 'pc', '💻 Não, neste computador', 'Para de usar a nuvem para este projeto (fica guardado neste navegador).', false)}
+            </div>` : ''}
+            <div class="botoes"><button type="button" class="btn btn-primary" data-r="ok">Continuar</button><button type="button" class="btn btn-secondary" data-r="cancelar">Cancelar</button></div>
+        </div>`;
+        document.body.appendChild(fundo);
+        let mexeuNuvem = false;
+        const grupoNuvem = fundo.querySelector('[data-grupo=nuvem]');
+        const val = n => (fundo.querySelector(`input[name="${n}"]:checked`) || {}).value;
+        const ajustar = () => {
+            if (!grupoNuvem) return;
+            const mesmoQfd = tipo === 'qfd' && val('troca-novo') === 'nao';
+            grupoNuvem.hidden = mesmoQfd; // atualizar o projeto aberto não muda onde ele é salvo
+            if (!mexeuNuvem && perguntaNovo) fundo.querySelector(`input[name="troca-nuvem"][value="${val('troca-novo') === 'sim' ? 'nova' : 'mesma'}"]`).checked = true;
+        };
+        fundo.addEventListener('change', e => { if (e.target.name === 'troca-nuvem') mexeuNuvem = true; ajustar(); });
+        ajustar();
+        fundo.addEventListener('click', e => {
+            const b = e.target.closest('[data-r]'); if (!b) return;
+            fundo.remove();
+            if (b.dataset.r !== 'ok') return ok(null);
+            const novo = perguntaNovo ? val('troca-novo') === 'sim' : true;
+            const n = nuvem && !(tipo === 'qfd' && !novo) ? val('troca-nuvem') : null;
+            ARM.escolha = n ? { nuvem: n, pasta } : null;
+            ok({ novo, nuvem: n });
+        });
+        fundo.querySelector('[data-r=ok]').focus();
+    });
+}
+
+/** Mesma pasta do MEGA: a troca de projeto não desliga a nuvem e o novo projeto fica com a pasta atual. */
+const substituirComEscolha = PC.substituir;
+PC.substituir = function (novo) {
+    const e = ARM.escolha;
+    if (e && e.nuvem === 'mesma' && emNuvem() && novo && typeof novo === 'object') {
+        novo.nuvemPasta = e.pasta;
+        ARM.abrindoDaNuvem = true;
+        try { return substituirComEscolha.call(this, novo); } finally { ARM.abrindoDaNuvem = false; }
+    }
+    if (e && e.nuvem) ARM.pastaAnterior = e.pasta;
+    return substituirComEscolha.call(this, novo);
+};
+
+/** Depois de trocar de projeto: salva onde a pessoa escolheu. */
+async function depoisDaTroca() {
+    const e = ARM.escolha; ARM.escolha = null;
+    if (!e) return;
+    if (e.nuvem === 'mesma') { definirModo('nuvem', e.pasta); ARM.carregado = true; ARM.pendente = true; ARM.ultimaVersao = 0; agendarEnvio(1500); avisar(`O projeto será salvo na mesma pasta do MEGA (“${e.pasta}”).`, 'ok', 7000); }
+    else if (e.nuvem === 'nova') await passarParaNuvem();
+    else if (e.nuvem === 'pc') { definirModo('pc'); salvarNoNavegador(); atualizarSelo(); avisar('Salvando neste computador. Use "Baixar ZIP" para levar a outro lugar.'); }
+}
