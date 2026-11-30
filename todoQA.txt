@@ -360,3 +360,8 @@ confere e completa; o sistema avisa o que falta (pendências) e para onde voltar
    Como só o título é comparado, o nome do princípio é o título do documento (para reescrever). Cartão "Banco de soluções":
    buscar de novo e "Copiar pedido: IA lê as patentes e artigos do banco" (a IA abre cada documento e devolve os
    princípios por função, no formato que "Importar a resposta" lê).
+70 [resolvido] Banco de soluções com resumo e princípios: quando o documento tem princípios de solução anotados (aba Pesquisa
+   do Gestão), cada princípio entra pelo próprio nome, com o resumo e a referência na descrição, nas funções em que mais
+   combina (até 2 funções por princípio; o princípio precisa ter palavra própria em comum com a função). Documento sem
+   princípios entra pelo título como provisório, trocado sozinho pelos princípios quando eles forem anotados. O mesmo
+   documento vindo do QFD e do Gestão vira um só. Até 4 princípios do banco por função.
