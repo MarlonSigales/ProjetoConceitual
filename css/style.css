@@ -689,3 +689,6 @@ body:not(.modo-nuvem) .so-nuvem { display: none !important; }
 .opcao-radio input { grid-row: span 2; margin-top: .25rem; }
 .opcao-radio:has(input:checked) { border-color: var(--verde); background: #eef7f4; }
 .janela-modo .botoes { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .4rem; }
+.selo-patente { background: #fdf0e1; color: #8a4b0f; }
+.selo-artigo { background: #f1ecfa; color: #5b3a8f; }
+.cartao-banco { border-left: 4px solid #8a4b0f; }

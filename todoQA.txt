@@ -353,3 +353,10 @@ confere e completa; o sistema avisa o que falta (pendências) e para onde voltar
 68 [resolvido] Duplo clique (ou toque duplo) numa função do diagrama abre as funções internas dela. Não funcionava porque o
    diagrama é redesenhado no primeiro clique e o duplo clique chegava no fundo do desenho, não no bloco.
    O botão de criar outra estrutura passou a se chamar "+ Nova estrutura funcional".
+69 [resolvido] Banco de soluções: as patentes e os artigos da aba "Pesquisa (patentes e referências)" do Gestão (e do estado
+   da técnica do QFD) entram sozinhos como princípios das funções elementares com que combinam, ao abrir Princípios de
+   solução (até 3 por função, selo PATENTE ou ARTIGO, depois dos da equipe; o que for apagado não volta). A comparação é
+   pelas palavras importantes do título/resumo × nome da função; palavras do próprio projeto e as muito comuns pesam pouco.
+   Como só o título é comparado, o nome do princípio é o título do documento (para reescrever). Cartão "Banco de soluções":
+   buscar de novo e "Copiar pedido: IA lê as patentes e artigos do banco" (a IA abre cada documento e devolve os
+   princípios por função, no formato que "Importar a resposta" lê).

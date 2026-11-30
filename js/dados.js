@@ -42,7 +42,7 @@ const MATURIDADES = {
 };
 /** Custo relativo do princípio (quando não se sabe o valor em R$). */
 const CUSTOS = { baixo: { nome: 'Barato', peso: 1 }, medio: { nome: 'Médio', peso: 5 }, alto: { nome: 'Caro', peso: 10 } };
-const ORIGENS_PRINCIPIO = { manual: 'equipe', catalogo: 'catálogo', ia: 'IA', qfd: 'ideia do QFD', biblioteca: 'biblioteca', modulo: 'solução existente' };
+const ORIGENS_PRINCIPIO = { manual: 'equipe', catalogo: 'catálogo', ia: 'IA', qfd: 'ideia do QFD', biblioteca: 'biblioteca', modulo: 'solução existente', patente: 'patente', artigo: 'artigo' };
 
 /** Quadro 1 — métodos de busca por princípios de solução (Reis, 2003, apud Spagnolo, 2011) */
 const METODOS_BUSCA = {
@@ -360,6 +360,8 @@ function normalizarProjeto(p) {
     out.ideiasQFD = lista(p.ideiasQFD).map(r => Object.assign({ id: uid('id'), titulo: '', descricao: '', status: '' }, r, { especIds: lista(r.especIds) }));
     out.ia = Object.assign({ importadoEm: '', resumo: '' }, p.ia || {});
     out.funcoesQFD = lista(p.funcoesQFD).map(String);
+    // documentos do banco de soluções já usados em cada função (os apagados não voltam)
+    out.refsPrincipios = Object.fromEntries(Object.entries(p.refsPrincipios && typeof p.refsPrincipios === 'object' ? p.refsPrincipios : {}).map(([k, v]) => [k, lista(v).map(String)]));
     out.fmea = lista(p.fmea).map(l => Object.assign({ id: uid('fm'), funcId: '', modo: '', efeito: '', causa: '', s: 5, o: 5, d: 5, acao: '' }, l));
     out.ultimoPreenchimento = p.ultimoPreenchimento && Array.isArray(p.ultimoPreenchimento.itens) ? p.ultimoPreenchimento : null;
     out.qfdBackup = p.qfdBackup && typeof p.qfdBackup === 'object' ? p.qfdBackup : null;
