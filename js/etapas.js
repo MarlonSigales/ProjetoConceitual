@@ -181,26 +181,60 @@ function legendaFluxosHtml() {
     return `<div class="legenda-fluxos">${Object.keys(TIPOS_FLUXO).map(t => `<span><svg width="40" height="12">${svgSeta([{ x: 1, y: 6 }, { x: 39, y: 6 }], t)}</svg> ${TIPOS_FLUXO[t]}</span>`).join('')}</div>`;
 }
 
-/** Acrescenta à estrutura (nível 0) os fluxos da função global que ainda não estão lá. */
-function sincronizarFuncaoGlobal(p, est) {
+/**
+ * Deixa os fluxos do nível de cima da estrutura iguais aos da função global (nível 0):
+ *  - fluxos que continuam iguais ficam como estão;
+ *  - fluxo renomeado na função global é renomeado na estrutura (mantém as ligações internas que usam a porta dele);
+ *  - fluxo que saiu da função global sai da estrutura (com as ligações internas que usavam a porta dele);
+ *  - fluxo novo entra, ligado ao bloco lateral do mesmo tipo e lado;
+ *  - blocos laterais que ficaram sem nenhuma ligação saem.
+ * Com aplicar = false só conta o que mudaria (para a confirmação). Devolve { novos, renomeados, removidos, blocos }.
+ */
+function sincronizarFuncaoGlobal(p, est, aplicar = true) {
+    const r = { novos: 0, renomeados: [], removidos: [], blocos: 0 };
     const g = noGlobal(est);
-    if (!g) return 0;
-    if (p.funcaoGlobal.nome) g.nome = p.funcaoGlobal.nome;
-    let n = 0;
-    const nomesLado = { energia: { entradas: 'Fonte de potência', saidas: 'Ambiente' }, material: { entradas: 'Origem do material', saidas: 'Destino do material' }, sinal: { entradas: 'Usuário', saidas: 'Usuário (informações)' } };
-    ['entradas', 'saidas'].forEach(lado => Object.keys(TIPOS_FLUXO).forEach(t => p.funcaoGlobal[lado][t].filter(Boolean).forEach(rot => {
-        const existe = est.ligacoes.some(l => !l.pai && l.tipo === t && semAcento(l.rotulo) === semAcento(rot) && (lado === 'entradas' ? l.para === g.id : l.de === g.id));
-        if (existe) return;
-        let ext = est.nos.find(x => !x.pai && x.tipo === 'externo' && x.nome === nomesLado[t][lado]);
-        if (!ext) {
-            const doLado = est.nos.filter(x => !x.pai && x.tipo === 'externo' && (lado === 'entradas' ? x.x < g.x : x.x > g.x));
-            ext = { id: uid('ex'), tipo: 'externo', nome: nomesLado[t][lado], pai: null, x: lado === 'entradas' ? g.x - 300 : g.x + g.w + 130, y: g.y - 60 + doLado.length * 110, w: 170, h: 60, descricao: '' };
-            est.nos.push(ext);
+    if (!g) return r;
+    if (aplicar && p.funcaoGlobal.nome) g.nome = p.funcaoGlobal.nome;
+    const remover = [];
+    ['entradas', 'saidas'].forEach(lado => Object.keys(TIPOS_FLUXO).forEach(t => {
+        const desejados = p.funcaoGlobal[lado][t].map(x => String(x).trim()).filter(Boolean);
+        const atuais = est.ligacoes.filter(l => !l.pai && l.tipo === t && (lado === 'entradas' ? l.para === g.id : l.de === g.id));
+        const livres = atuais.slice(), faltam = [];
+        desejados.forEach(rot => {
+            const i = livres.findIndex(l => semAcento(l.rotulo || '') === semAcento(rot));
+            if (i >= 0) livres.splice(i, 1); else faltam.push(rot);
+        });
+        // pares sobra/falta do mesmo tipo e lado: é renomeação (preserva a porta e o que está ligado a ela)
+        while (livres.length && faltam.length) {
+            const l = livres.shift(), rot = faltam.shift();
+            r.renomeados.push(`${l.rotulo || '(sem nome)'} → ${rot}`);
+            if (aplicar) l.rotulo = rot;
         }
-        est.ligacoes.push({ id: uid('lg'), tipo: t, rotulo: rot, pai: null, de: lado === 'entradas' ? ext.id : g.id, para: lado === 'entradas' ? g.id : ext.id });
-        n++;
-    })));
-    return n;
+        livres.forEach(l => { r.removidos.push(l.rotulo || TIPOS_FLUXO[t]); remover.push(l.id); });
+        faltam.forEach(rot => {
+            r.novos++;
+            if (!aplicar) return;
+            const nomes = [NOMES_LADO_FG[t][lado], ...NOMES_LADO_FG_ANTIGOS[t][lado]];
+            // bloco lateral do mesmo tipo e lado já usado por outro fluxo; senão um com o nome padrão; senão cria
+            const usado = est.ligacoes.find(l => !l.pai && l.tipo === t && (lado === 'entradas' ? l.para === g.id : l.de === g.id) && !remover.includes(l.id));
+            let ext = usado ? est.nos.find(x => x.id === (lado === 'entradas' ? usado.de : usado.para) && x.tipo === 'externo') : null;
+            if (!ext) ext = est.nos.find(x => !x.pai && x.tipo === 'externo' && nomes.includes(x.nome));
+            if (!ext) {
+                const doLado = est.nos.filter(x => !x.pai && x.tipo === 'externo' && (lado === 'entradas' ? x.x < g.x : x.x > g.x));
+                ext = { id: uid('ex'), tipo: 'externo', nome: NOMES_LADO_FG[t][lado], pai: null, x: lado === 'entradas' ? g.x - 300 : g.x + g.w + 130, y: g.y - 60 + doLado.length * 110, w: 170, h: 60, descricao: '' };
+                est.nos.push(ext);
+            }
+            est.ligacoes.push({ id: uid('lg'), tipo: t, rotulo: rot, pai: null, de: lado === 'entradas' ? ext.id : g.id, para: lado === 'entradas' ? g.id : ext.id });
+        });
+    }));
+    if (aplicar) {
+        remover.forEach(id => removerLigacao(est, id));
+        // blocos laterais do nível de cima que ficaram sem ligação nenhuma
+        const soltos = est.nos.filter(x => !x.pai && x.tipo === 'externo' && !est.ligacoes.some(l => !l.pai && (l.de === x.id || l.para === x.id)));
+        r.blocos = soltos.length;
+        est.nos = est.nos.filter(x => !soltos.includes(x));
+    }
+    return r;
 }
 
 PAGINAS['funcao-global'] = {
@@ -226,7 +260,8 @@ PAGINAS['funcao-global'] = {
             <div class="card-topo"><h2>Caixa-preta</h2>${legendaFluxosHtml()}</div>
             <div class="caixa-preta-area" id="caixa-preta">${svgCaixaPretaPC(fg)}</div>
             <div class="botoes">
-                ${est ? `<button type="button" class="btn btn-primary" data-acao="fg-sincronizar">Levar os fluxos para a estrutura "${esc(est.nome)}"</button>
+                ${est ? `<button type="button" class="btn btn-primary" data-acao="fg-sincronizar" title="Acrescenta, renomeia e remove fluxos para a estrutura ficar igual à função global">Atualizar a estrutura "${esc(est.nome)}" com a função global</button>
+                         <button type="button" class="btn btn-secondary" data-acao="fg-nova-estrutura" title="Cria outra estrutura do zero; a atual continua">Criar outra estrutura a partir da função global</button>
                          <a class="btn btn-secondary" href="#/estrutura">Abrir a estrutura funcional →</a>`
                       : `<button type="button" class="btn btn-primary" data-acao="fg-criar-estrutura">Criar a estrutura funcional a partir da função global →</button>`}
             </div>
@@ -255,7 +290,25 @@ Object.assign(ACOES, {
         p.estruturaEscolhida = p.estruturas[p.estruturas.length - 1].id;
         salvar(); location.hash = '#/estrutura';
     },
-    'fg-sincronizar': () => { const n = sincronizarFuncaoGlobal(PC.p, estEscolhida()); salvar(); avisar(n ? `${n} fluxo(s) acrescentado(s) à estrutura.` : 'A estrutura já tem todos os fluxos da função global.'); }
+    'fg-sincronizar': () => {
+        const est = estEscolhida();
+        const prev = sincronizarFuncaoGlobal(PC.p, est, false);
+        if (prev.removidos.length && !confirm(`A estrutura "${est.nome}" tem fluxos que não estão mais na função global e serão removidos (com as ligações internas que os usam):\n\n- ${prev.removidos.join('\n- ')}\n\nContinuar?`)) return;
+        const r = sincronizarFuncaoGlobal(PC.p, est);
+        salvar();
+        const partes = [r.novos && `${r.novos} fluxo(s) novo(s)`, r.renomeados.length && `${r.renomeados.length} renomeado(s)`, r.removidos.length && `${r.removidos.length} removido(s)`, r.blocos && `${r.blocos} bloco(s) lateral(is) sem ligação removido(s)`].filter(Boolean);
+        avisar(partes.length ? `Estrutura atualizada pela função global: ${partes.join(', ')}.` : 'A estrutura já está igual à função global.');
+    },
+    'fg-nova-estrutura': () => {
+        const p = PC.p;
+        const funcs = [...new Set(p.especificacoes.map(e => e.funcao).filter(Boolean))];
+        const est = montarEstruturaInicial(p, funcs);
+        est.nome = `Estrutura ${p.estruturas.length + 1}`;
+        p.estruturas.push(est);
+        p.estruturaEscolhida = est.id;
+        salvar(); location.hash = '#/estrutura';
+        avisar(`"${est.nome}" criada a partir da função global e escolhida. As anteriores continuam (compare-as na seleção da estrutura ou exclua as que não quiser).`);
+    }
 });
 
 // ============================================================================
@@ -321,7 +374,7 @@ PAGINAS.estrutura = {
             <div class="botoes">
                 ${est.id === p.estruturaEscolhida ? '<span class="etapa-selo-ok">★ Estrutura escolhida para as próximas etapas</span>' : `<button type="button" class="btn btn-primary btn-sm" data-acao="est-escolher" data-id="${est.id}">★ Seguir com esta estrutura</button>`}
                 <button type="button" class="btn btn-secondary btn-sm" data-acao="est-duplicar">Duplicar para variar</button>
-                <button type="button" class="btn btn-secondary btn-sm" data-acao="est-nova">+ Nova a partir da função global</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-acao="est-nova" title="Cria outra estrutura funcional (alternativa), a partir da função global; a atual continua">+ Nova estrutura funcional</button>
                 <button type="button" class="btn btn-secondary btn-sm" data-acao="est-svgs">Baixar todos os níveis (SVG)</button>
                 ${p.estruturas.length > 1 ? '<button type="button" class="btn btn-danger btn-sm" data-acao="est-excluir">Excluir esta estrutura</button>' : ''}
             </div>

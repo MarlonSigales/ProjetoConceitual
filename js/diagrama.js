@@ -498,6 +498,24 @@ function encadearFuncoes(est, pai, tipo = 'material') {
 }
 
 // ============================================================================
+// DESFAZER / REFAZER (Ctrl+Z, Ctrl+Y ou Ctrl+Shift+Z)
+// ============================================================================
+/** Pilhas por estrutura: sobrevivem ao redesenho da página (o editor é recriado a cada render). */
+const DG_HIST = new Map();
+const DG_HIST_MAX = 80;
+/** Foto do que o editor pode mudar: blocos e ligações da estrutura, princípios, incompatibilidades e escolhas das variantes. */
+function dgFoto(p, est) {
+    return JSON.stringify({ nos: est.nos, ligacoes: est.ligacoes, principios: p.principios, incompat: p.incompatibilidades, escolhas: (p.variantes || []).map(v => [v.id, v.escolhas]) });
+}
+function dgAplicarFoto(p, est, foto) {
+    const f = JSON.parse(foto);
+    est.nos = f.nos; est.ligacoes = f.ligacoes; p.principios = f.principios; p.incompatibilidades = f.incompat;
+    const m = new Map(f.escolhas);
+    (p.variantes || []).forEach(v => { if (m.has(v.id)) v.escolhas = m.get(v.id); });
+}
+const ehCampoTexto = el => !!(el && el.closest && el.closest('input, textarea, select, [contenteditable="true"]'));
+
+// ============================================================================
 // EDITOR INTERATIVO
 // ============================================================================
 
@@ -509,7 +527,69 @@ class EditorDiagrama {
         this.raiz = raiz; this.o = opcoes;
         this.pai = null; this.sel = {}; this.modo = 'mover'; this.tipoLig = 'material'; this.origem = null;
         this.view = null; this.arrasto = null;
+        this.iniciarHistorico();
         this.montar();
+    }
+
+    // ---------- desfazer / refazer ----------
+    iniciarHistorico() {
+        const est = this.est;
+        const chave = est ? est.id : '';
+        if (!DG_HIST.has(chave)) DG_HIST.set(chave, { desfazer: [], refazer: [] });
+        this.hist = DG_HIST.get(chave);
+        this.base = est ? dgFoto(this.o.projeto(), est) : '';
+        this.grupo = null;
+        // atalho de teclado: vale com o foco no diagrama ou fora de campos de texto (nos campos, Ctrl+Z desfaz o texto)
+        this._teclaDoc = e => {
+            if (!this.raiz.isConnected) { document.removeEventListener('keydown', this._teclaDoc); return; }
+            if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+            const k = e.key.toLowerCase();
+            if (k !== 'z' && k !== 'y') return;
+            if (ehCampoTexto(e.target)) return;
+            if (document.querySelector('.esb-fundo canvas')) return; // o esboço aberto tem o próprio desfazer
+            e.preventDefault();
+            if (k === 'y' || e.shiftKey) this.refazer(); else this.desfazer();
+        };
+        document.addEventListener('keydown', this._teclaDoc);
+    }
+    /** Guarda o estado anterior se algo mudou. grupo: digitação contínua no mesmo campo vira um só passo. */
+    registrar(grupo = null) {
+        const est = this.est;
+        if (!est) return;
+        const foto = dgFoto(this.o.projeto(), est);
+        if (foto === this.base) return;
+        const continua = grupo && this.grupo && this.grupo.chave === grupo && Date.now() - this.grupo.t < 1500;
+        if (!continua) {
+            this.hist.desfazer.push(this.base);
+            if (this.hist.desfazer.length > DG_HIST_MAX) this.hist.desfazer.shift();
+            this.hist.refazer.length = 0;
+        }
+        this.grupo = grupo ? { chave: grupo, t: Date.now() } : null;
+        this.base = foto;
+        this.renderHistorico();
+    }
+    desfazer() { this.passoHistorico(this.hist.desfazer, this.hist.refazer, 'Desfeito.', 'Nada para desfazer.'); }
+    refazer() { this.passoHistorico(this.hist.refazer, this.hist.desfazer, 'Refeito.', 'Nada para refazer.'); }
+    passoHistorico(de, para, ok, vazio) {
+        // ajustes automáticos feitos depois do último passo (tamanho dos blocos, normalização ao salvar) não viram passo
+        if (this.est) this.base = dgFoto(this.o.projeto(), this.est);
+        if (!de.length) { this.avisar(vazio); return; }
+        const est = this.est, p = this.o.projeto();
+        para.push(this.base);
+        const foto = de.pop();
+        dgAplicarFoto(p, est, foto);
+        this.base = foto; this.grupo = null;
+        if (this.pai && !est.nos.some(n => n.id === this.pai)) this.pai = null;
+        this.sel = {}; this.origem = null;
+        this.render();
+        this.o.aoMudar();
+        this.avisar(ok);
+    }
+    renderHistorico() {
+        if (!this.raiz) return;
+        const d = this.raiz.querySelector('[data-dg="desfazer"]'), r = this.raiz.querySelector('[data-dg="refazer"]');
+        if (d) d.disabled = !this.hist.desfazer.length;
+        if (r) r.disabled = !this.hist.refazer.length;
     }
     get est() { return this.o.estrutura(); }
 
@@ -517,6 +597,8 @@ class EditorDiagrama {
         this.raiz.innerHTML = `
         <div class="dg-barra">
             <div class="dg-grupo">
+                <button type="button" class="btn btn-secondary btn-sm" data-dg="desfazer" title="Desfazer (Ctrl+Z)" aria-label="Desfazer">↶</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-dg="refazer" title="Refazer (Ctrl+Y ou Ctrl+Shift+Z)" aria-label="Refazer">↷</button>
                 <button type="button" class="btn btn-primary btn-sm" data-dg="add-funcao" title="Acrescentar um bloco de função neste nível">+ Função</button>
                 <details class="dg-menu dg-menu-modelo"><summary class="btn btn-secondary btn-sm" title="Insere uma cadeia típica de funções já ligada">+ Modelo pronto ▾</summary><div></div></details>
                 <details class="dg-menu"><summary class="btn btn-secondary btn-sm">+ Bloco lateral ▾</summary>
@@ -562,9 +644,10 @@ class EditorDiagrama {
         this.ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => this.aplicarView()) : null;
         if (this.ro) this.ro.observe(this.svg);
         this.render(true);
+        this.renderHistorico();
     }
 
-    destruir() { if (this.ro) this.ro.disconnect(); }
+    destruir() { if (this.ro) this.ro.disconnect(); document.removeEventListener('keydown', this._teclaDoc); }
 
     // ---------- desenho ----------
     render(ajustar = false) {
@@ -622,14 +705,16 @@ class EditorDiagrama {
         const r = this.svg.getBoundingClientRect();
         return { x: this.view.x + (e.clientX - r.left) / this.view.k, y: this.view.y + (e.clientY - r.top) / this.view.k };
     }
-    mudou(rerender = true) { if (rerender) this.render(); this.o.aoMudar(); }
+    mudou(rerender = true) { this.registrar(); if (rerender) this.render(); this.o.aoMudar(); }
 
     // ---------- barra ----------
     cliqueBarra(e) {
         const b = e.target.closest('[data-dg]');
         if (!b || !this.raiz.contains(b)) return;
         const a = b.dataset.dg, est = this.est;
-        if (a === 'add-funcao') this.novoNo('funcao', 'Nova função');
+        if (a === 'desfazer') this.desfazer();
+        else if (a === 'refazer') this.refazer();
+        else if (a === 'add-funcao') this.novoNo('funcao', 'Nova função');
         else if (a === 'add-externo') { b.closest('details').open = false; this.novoNo('externo', b.dataset.nome === 'Outro bloco' ? 'Bloco lateral' : b.dataset.nome); }
         else if (a === 'ligar') {
             if (this.modo === 'ligar' && this.tipoLig === b.dataset.tipo) { this.modo = 'mover'; this.origem = null; }
@@ -639,9 +724,21 @@ class EditorDiagrama {
         else if (a === 'modelo') {
             b.closest('details').open = false;
             if (!this.pai) { const g = noGlobal(est); if (g) this.pai = g.id; }
+            const atuais = nosDoNivel(est, this.pai).filter(n => n.tipo === 'funcao');
+            let substituir = false;
+            if (atuais.length) {
+                const internas = atuais.reduce((t, f) => t + descendentes(est, f.id).length, 0);
+                substituir = confirm(`Este nível já tem ${atuais.length} função(ões)${internas ? ` (com ${internas} bloco(s) interno(s))` : ''}.\n\nOK = SUBSTITUIR pelas funções do modelo (as atuais saem, com as ligações e os princípios delas)\nCancelar = outra opção`);
+                if (!substituir && !confirm('Acrescentar as funções do modelo às que já existem neste nível (misturando as duas)?\n\nOK = acrescentar · Cancelar = não inserir o modelo')) return;
+            }
+            if (substituir) {
+                const p = this.o.projeto();
+                atuais.forEach(f => removerNo(p, est, f.id));
+                // ligações entre blocos laterais e a fronteira que ficaram soltas também saem; os fluxos da fronteira continuam
+            }
             const n = aplicarModelo(est, this.pai, b.dataset.modelo).length;
             this.sel = {}; this.mudou(false); this.render(true);
-            this.avisar(`${n} funções do modelo inseridas e ligadas. Renomeie, apague ou religue o que não servir.`);
+            this.avisar(`${n} funções do modelo ${substituir ? 'no lugar das anteriores' : 'inseridas'} e ligadas. Renomeie, apague ou religue o que não servir (Ctrl+Z desfaz).`);
         }
         else if (a === 'organizar') { organizarNivel(est, this.pai); this.mudou(false); this.render(true); }
         else if (a === 'ajustar') this.ajustar();
@@ -719,6 +816,13 @@ class EditorDiagrama {
             if (inp) { inp.focus(); inp.select(); }
             return;
         }
+        // duplo clique / toque duplo num bloco: abre as funções internas. Detectado aqui porque o desenho é refeito a cada
+        // clique (o evento dblclick chega no fundo do SVG, não no bloco) e porque no toque o dblclick nem sempre existe
+        if (a && a.tipo === 'no') {
+            const agora = Date.now();
+            if (this._toque && this._toque.id === a.id && agora - this._toque.t < 450) { this._toque = null; this._abriuEm = agora; this.ativarNo(a.id); return; }
+            this._toque = { id: a.id, t: agora };
+        }
         if (a && a.tipo === 'redim') {
             const n = est.nos.find(x => x.id === a.id);
             this.arrasto = { tipo: 'redim', n, x0: p.x, y0: p.y, w0: n.w, h0: n.h };
@@ -775,9 +879,16 @@ class EditorDiagrama {
         if (a && (a.tipo === 'no' || a.tipo === 'redim') && a.moveu) this.mudou();
     }
     duplo(e) {
-        const a = this.alvo(e);
+        if (Date.now() - (this._abriuEm || 0) < 700) return; // já aberto pelo toque duplo
+        let a = this.alvo(e);
+        if (!a) { const el = document.elementFromPoint(e.clientX, e.clientY); if (el && this.svg.contains(el)) a = this.alvo({ target: el }); }
         if (!a || a.tipo !== 'no') return;
-        const n = this.est.nos.find(x => x.id === a.id);
+        this.ativarNo(a.id);
+    }
+    ativarNo(id) {
+        const n = this.est.nos.find(x => x.id === id);
+        if (!n) return;
+        if (this.arrasto && this.arrasto.n === n) this.arrasto = null;
         if (n.tipo === 'funcao') this.abrirNivel(n.id);
         else { const inp = this.painel.querySelector('[data-campo="nome"]'); if (inp) { inp.focus(); inp.select(); } }
     }
@@ -877,6 +988,7 @@ class EditorDiagrama {
             else if (c === 'tipo-lig') { l.tipo = e.target.value; this.mudou(); return; }
         }
         this.redesenharLeve();
+        this.registrar(`${this.sel.tipo}:${this.sel.id}:${c}`);
         this.o.aoMudar();
     }
     cliquePainel(e) {

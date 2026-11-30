@@ -17,7 +17,8 @@ function abrirEsboco(titulo = 'Desenhar esboço') {
                 ${[['#1d2b2b', 'Preto'], ['#b5462f', 'Vermelho'], ['#2f6fb3', 'Azul'], ['#409580', 'Verde']].map(([c, n], i) => `<button type="button" class="esb-cor ${i ? '' : 'ativa'}" data-cor="${c}" style="--c:${c}" aria-label="${n}" title="${n}"></button>`).join('')}
                 <button type="button" class="esb-cor" data-cor="borracha" title="Borracha" aria-label="Borracha">⌫</button>
                 <label class="esb-espessura">Traço <input type="range" min="1" max="16" value="3" aria-label="Espessura do traço"></label>
-                <button type="button" class="btn btn-secondary btn-sm" data-esb="desfazer">↶ Desfazer</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-esb="desfazer" title="Desfazer (Ctrl+Z)">↶ Desfazer</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-esb="refazer" title="Refazer (Ctrl+Y ou Ctrl+Shift+Z)">↷ Refazer</button>
                 <button type="button" class="btn btn-secondary btn-sm" data-esb="limpar">Limpar</button>
             </div>
             <div class="esb-area"><canvas></canvas></div>
@@ -34,11 +35,15 @@ function abrirEsboco(titulo = 'Desenhar esboço') {
         const pinta = () => { g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); };
         pinta();
         let cor = '#1d2b2b', esp = 3, desenhando = false, ultimo = null, mexeu = false;
-        const historico = [];
+        const historico = [], refazer = [];
+        const foto = () => g.getImageData(0, 0, W, H);
+        const guardar = () => { historico.push(foto()); if (historico.length > 30) historico.shift(); refazer.length = 0; };
+        const desfazer = () => { const h = historico.pop(); if (h) { refazer.push(foto()); g.putImageData(h, 0, 0); } };
+        const refaz = () => { const h = refazer.pop(); if (h) { historico.push(foto()); g.putImageData(h, 0, 0); } };
         const ponto = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height }; };
         cv.addEventListener('pointerdown', e => {
             e.preventDefault();
-            historico.push(g.getImageData(0, 0, W, H)); if (historico.length > 30) historico.shift();
+            guardar();
             desenhando = true; ultimo = ponto(e); mexeu = true;
             try { cv.setPointerCapture(e.pointerId); } catch (er) { /* ok */ }
             g.beginPath(); g.arc(ultimo.x, ultimo.y, (cor === 'borracha' ? esp * 4 : esp * (e.pressure > 0 && e.pointerType === 'pen' ? 0.5 + e.pressure : 1)) / 2, 0, Math.PI * 2);
@@ -57,7 +62,13 @@ function abrirEsboco(titulo = 'Desenhar esboço') {
         cv.addEventListener('pointerup', fim); cv.addEventListener('pointercancel', fim); cv.addEventListener('pointerleave', fim);
         fundo.querySelector('input[type=range]').addEventListener('input', e => { esp = +e.target.value; });
         const fechar = (r) => { fundo.remove(); document.body.classList.remove('esb-aberto'); document.removeEventListener('keydown', tecla); resolve(r); };
-        const tecla = e => { if (e.key === 'Escape') fechar(null); if ((e.ctrlKey || e.metaKey) && e.key === 'z') { const h = historico.pop(); if (h) g.putImageData(h, 0, 0); } };
+        const tecla = e => {
+            if (e.key === 'Escape') { fechar(null); return; }
+            if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+            const k = e.key.toLowerCase();
+            if (k === 'z' && !e.shiftKey) { e.preventDefault(); desfazer(); }
+            else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); refaz(); }
+        };
         document.addEventListener('keydown', tecla);
         fundo.addEventListener('click', e => {
             const c = e.target.closest('[data-cor]');
@@ -65,8 +76,9 @@ function abrirEsboco(titulo = 'Desenhar esboço') {
             const b = e.target.closest('[data-esb]');
             if (!b) return;
             const a = b.dataset.esb;
-            if (a === 'desfazer') { const h = historico.pop(); if (h) g.putImageData(h, 0, 0); }
-            else if (a === 'limpar') { historico.push(g.getImageData(0, 0, W, H)); pinta(); }
+            if (a === 'desfazer') desfazer();
+            else if (a === 'refazer') refaz();
+            else if (a === 'limpar') { guardar(); pinta(); }
             else if (a === 'cancelar') { if (!mexeu || confirm('Descartar o desenho?')) fechar(null); }
             else if (a === 'salvar') {
                 if (!mexeu) { fechar(null); return; }

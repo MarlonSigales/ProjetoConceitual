@@ -681,6 +681,11 @@ function perguntaDaNecessidade(t) {
  * (de onde vêm as entradas) e à direita (para onde vão as saídas), com uma ligação por fluxo (energia,
  * material, sinal). Dentro da função global, as funções parciais vindas dos requisitos formadores de função.
  */
+/** Nomes dos blocos laterais criados a partir da função global (os mesmos na criação e na sincronização). */
+const NOMES_LADO_FG = { energia: { entradas: 'Fonte de energia', saidas: 'Ambiente (energia)' }, material: { entradas: 'Origem do material', saidas: 'Destino do material' }, sinal: { entradas: 'Usuário (comandos)', saidas: 'Usuário (informações)' } };
+/** Nomes usados por versões anteriores da sincronização (para reconhecer os blocos já criados). */
+const NOMES_LADO_FG_ANTIGOS = { energia: { entradas: ['Fonte de potência'], saidas: ['Ambiente'] }, material: { entradas: [], saidas: [] }, sinal: { entradas: ['Usuário'], saidas: [] } };
+
 function montarEstruturaInicial(p, funcoesIniciais = []) {
     const est = criarEstrutura('Estrutura 1');
     const g = noGlobal(est);
@@ -689,7 +694,7 @@ function montarEstruturaInicial(p, funcoesIniciais = []) {
     const nFluxos = Math.max(...['entradas', 'saidas'].map(l => Object.values(fg[l]).reduce((t, v) => t + v.length, 0)), 1);
     g.h = Math.max(80, nFluxos * 34 + 16); g.y = 170 - g.h / 2 + 40; g.x = 420; g.w = 200;
     const lados = [['entradas', 20, 'Origem'], ['saidas', 850, 'Destino']];
-    const nomesLado = { energia: { entradas: 'Fonte de energia', saidas: 'Ambiente (energia)' }, material: { entradas: 'Origem do material', saidas: 'Destino do material' }, sinal: { entradas: 'Usuário (comandos)', saidas: 'Usuário (informações)' } };
+    const nomesLado = NOMES_LADO_FG;
     lados.forEach(([lado, x]) => {
         const tipos = Object.keys(TIPOS_FLUXO).filter(t => fg[lado][t].length);
         tipos.forEach((t, k) => {

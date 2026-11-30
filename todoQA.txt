@@ -338,3 +338,18 @@ confere e completa; o sistema avisa o que falta (pendências) e para onde voltar
 64 [resolvido] Ao abrir um ZIP, importar um QFD, carregar o exemplo ou começar um projeto novo, pergunta se é um projeto novo
    (todos os campos limpos antes; nada do projeto aberto passa) ou o mesmo e, com a nuvem ligada, se salva na mesma pasta do
    MEGA, numa pasta nova ou neste computador. Projeto novo com o nome da pasta anterior ganha pasta própria (com data).
+
+65 [resolvido] Desfazer nos desenhos: o diagrama da estrutura de funções (e o de blocos) tem ↶ desfazer e ↷ refazer, com
+   Ctrl+Z, Ctrl+Y e Ctrl+Shift+Z (com o foco fora dos campos de texto; dentro deles, Ctrl+Z desfaz o texto). Vale para criar,
+   mover, redimensionar, ligar, renomear (a digitação num campo conta como um passo), excluir (volta com os princípios) e inserir
+   modelo. O histórico fica enquanto a página está aberta, mesmo trocando de etapa. O esboço ganhou ↷ refazer e Ctrl+Y.
+66 [resolvido] "+ Modelo pronto" num nível que já tem funções pergunta: substituir as funções atuais pelas do modelo (padrão) ou
+   acrescentar às atuais. Antes o modelo sempre se misturava ao que já estava lá.
+67 [resolvido] Função global → estrutura: "Atualizar a estrutura com a função global" deixa os fluxos do nível de cima iguais
+   aos da função global: acrescenta os novos, renomeia os trocados (mantém as ligações internas), remove os que saíram (pede
+   confirmação, com a lista) e tira blocos laterais que ficaram sem ligação. Os blocos laterais têm o mesmo nome na criação e na
+   atualização (antes surgiam "Fonte de potência" e "Usuário" duplicando "Fonte de energia" e "Usuário (comandos)").
+   "Criar outra estrutura a partir da função global" cria uma nova sem apagar a atual.
+68 [resolvido] Duplo clique (ou toque duplo) numa função do diagrama abre as funções internas dela. Não funcionava porque o
+   diagrama é redesenhado no primeiro clique e o duplo clique chegava no fundo do desenho, não no bloco.
+   O botão de criar outra estrutura passou a se chamar "+ Nova estrutura funcional".
