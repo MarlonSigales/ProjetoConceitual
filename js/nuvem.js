@@ -18,6 +18,7 @@
 const NUVEM = {
     pastaRaiz: 'SistemaProjetoConceitual',
     fontes: [
+        '../lib/megajs.mjs', // cópia local (relativa a este arquivo); a de fora fica só de reserva
         'https://cdn.jsdelivr.net/npm/megajs@1/dist/main.browser-es.mjs',
         'https://esm.sh/megajs@1'
     ],

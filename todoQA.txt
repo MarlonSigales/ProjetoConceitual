@@ -365,3 +365,6 @@ confere e completa; o sistema avisa o que falta (pendências) e para onde voltar
    combina (até 2 funções por princípio; o princípio precisa ter palavra própria em comum com a função). Documento sem
    princípios entra pelo título como provisório, trocado sozinho pelos princípios quando eles forem anotados. O mesmo
    documento vindo do QFD e do Gestão vira um só. Até 4 princípios do banco por função.
+
+[resolvido — 27/12/2026] Curadoria de dez/2026: ícones SVG (Lucide) no lugar dos emojis em toda a tela, trocados na hora por js/icones.js; campos editáveis não são tocados; link de volta à Central de Aplicativos (da organização) no menu lateral; megajs em cópia local (lib/megajs.mjs), a de fora só de reserva; Seleção da concepção: ida e volta com o MCDA-C (leva concepções, critérios e pesos; traz o ranking, guardado em selecao.mcdac).
+   QA: ida e volta testada no navegador com o exemplo da roda; ranking continua após recarregar; 17 telas sem erro. Não testado: MEGA real.

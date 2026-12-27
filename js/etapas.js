@@ -815,6 +815,24 @@ Object.assign(ACOES, {
 
 const ESTADOS_VIAB = { viavel: 'Viável', condicional: 'Condicionalmente viável', nao: 'Não viável' };
 
+/**
+ * Ida e volta com o app MCDA-C (mesmo site): as concepções e os critérios vão, e o ranking volta, pelo armazenamento do navegador.
+ * É um apoio à decisão: não troca os quatro filtros nem escolhe a concepção sozinho.
+ */
+const MCDAC = { url: 'https://marlonsigales.github.io/metodologia-multicriterio-de-apoio-a-decisao/index.html', ida: 'mcdac_receber', volta: 'mcdac_resultado' };
+function htmlMcdac(p) {
+    const m = p.selecao.mcdac, crit = p.selecao.avaliacao.criterios.filter(c => (c.texto || '').trim()), pode = p.variantes.length >= 2 && crit.length >= 2;
+    return `<section class="card">
+            <h2>Decisão multicritério no MCDA-C (opcional)</h2>
+            <p class="nota">Quando as concepções ficam parecidas na matriz, o MCDA-C compara com escalas e pesos justificados. As concepções e os critérios da matriz acima já vão preenchidos; no fim, use lá "Enviar ao Projeto Conceitual" e traga o ranking aqui.</p>
+            <div class="botoes"><button type="button" class="btn btn-secondary btn-sm" data-acao="mcdac-ida" ${pode ? '' : 'disabled'}>Avaliar no MCDA-C ↗</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-acao="mcdac-volta">Trazer o ranking</button>${m ? '<button type="button" class="btn btn-secondary btn-sm" data-acao="mcdac-tirar">Remover</button>' : ''}</div>
+            ${pode ? '' : '<p class="nota">Precisa de pelo menos 2 concepções e 2 critérios na matriz de avaliação.</p>'}
+            ${m ? `<div class="tabela-rolagem"><table class="tabela"><thead><tr><th>Ordem</th><th>Concepção</th><th>Pontuação global</th></tr></thead><tbody>${m.notas.map((x, i) => `<tr><td class="col-num">${i + 1}º</td><td>${esc(x.nome)}${p.variantes.some(v => v.nome.trim() === x.nome) ? '' : ' <span class="pequeno">(não está mais entre as concepções)</span>'}</td><td class="col-num">${(+x.v).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}</td></tr>`).join('')}</tbody></table></div>
+            <p class="nota">Trazido em ${esc(new Date(m.quando).toLocaleString('pt-BR'))}. Neutro = 0 e Bom = 100.</p>` : ''}
+        </section>`;
+}
+
 PAGINAS.selecao = {
     titulo: 'Seleção da concepção',
     sub: 'Quatro filtros em sequência (Reis, 2003): só segue para o próximo a concepção que passou no anterior. As promissoras são evoluídas (massa, dimensões, custo, esboço) e avaliadas de novo pelas especificações.',
@@ -872,6 +890,7 @@ PAGINAS.selecao = {
             <tr><th colspan="2">Média ponderada</th>${p.variantes.map(v => `<td class="col-num">${R(v.id).etapa3 && refOk ? (v.id === s.avaliacao.referencia ? '0' : R(v.id).ponderada.toLocaleString('pt-BR', { maximumFractionDigits: 2 })) : ''}</td>`).join('')}<td></td></tr></tfoot></table></div>
         </section>
 
+        ${htmlMcdac(p)}
         ${htmlEvolucao(p)}
         ${htmlAvaliacaoFinal(p)}
         <section class="card">
@@ -898,6 +917,21 @@ Object.assign(ACOES, {
         if (!p.selecao.avaliacao.criterios.length) p.selecao.avaliacao.criterios = p.necessidades.map(nc => ({ id: uid('cr'), texto: nc.descricao, peso: Math.round((nc.peso || 0) * 1000) / 10 || 1 }));
         salvar(); renderPagina(true); avisar(n ? `${n} pergunta(s) criada(s).` : 'Sem necessidades novas (veja o Escopo).');
     },
+    'mcdac-ida': () => {
+        const p = PC.p, crit = p.selecao.avaliacao.criterios.filter(c => (c.texto || '').trim());
+        try { localStorage.setItem(MCDAC.ida, JSON.stringify({ nome: `Concepção: ${p.projeto.nome || 'projeto'}`, alternativas: p.variantes.map(v => v.nome.trim()), criterios: crit.map(c => ({ nome: c.texto.trim(), peso: +c.peso || 0 })) })); }
+        catch (e) { avisar('O navegador não deixou passar os dados ao MCDA-C.', 'erro'); return; }
+        window.open(MCDAC.url, '_blank', 'noopener');
+    },
+    'mcdac-volta': () => {
+        let d = null; try { d = JSON.parse(localStorage.getItem(MCDAC.volta) || 'null'); } catch (e) { d = null; }
+        const nomes = PC.p.variantes.map(v => v.nome.trim());
+        if (!d || !Array.isArray(d.notas) || !d.notas.length) { avisar('Ainda não há ranking enviado pelo MCDA-C neste navegador.', 'aviso'); return; }
+        const notas = d.notas.filter(x => x && nomes.includes(x.nome) && isFinite(x.v)).map(x => ({ nome: String(x.nome), v: +x.v })).sort((a, b) => b.v - a.v);
+        if (!notas.length) { avisar(`O último ranking do MCDA-C ("${d.nome || 'sem nome'}") não é destas concepções.`, 'aviso'); return; }
+        PC.p.selecao.mcdac = { quando: +d.quando || Date.now(), notas }; salvar(); renderPagina(true); avisar(`Ranking trazido: ${notas.length} concepção(ões).`);
+    },
+    'mcdac-tirar': () => { PC.p.selecao.mcdac = null; salvar(); renderPagina(true); },
     'sel-crit-add': () => { PC.p.selecao.avaliacao.criterios.push({ id: uid('cr'), texto: '', peso: 1 }); salvar(); renderPagina(true); },
     'sel-crit-del': b => { const a = PC.p.selecao.avaliacao; a.criterios = a.criterios.filter(c => c.id !== b.dataset.id); salvar(); renderPagina(true); },
     'sel-escolher': b => { PC.p.concepcao.varianteId = b.dataset.id; salvar(); location.hash = '#/concepcao'; }

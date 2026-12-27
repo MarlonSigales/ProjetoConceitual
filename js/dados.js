@@ -328,7 +328,8 @@ function normalizarProjeto(p) {
         passa: { perguntas: lista((s.passa || {}).perguntas), respostas: Object.assign({}, (s.passa || {}).respostas || {}) },
         avaliacao: Object.assign({ referencia: null, criterios: [], notas: {} }, s.avaliacao || {}),
         evolucao: Object.assign({}, s.evolucao || {}),
-        final: Object.assign({ notas: {}, participantes: '' }, s.final || {})
+        final: Object.assign({ notas: {}, participantes: '' }, s.final || {}),
+        mcdac: s.mcdac && Array.isArray(s.mcdac.notas) ? s.mcdac : null // ranking trazido do app MCDA-C
     };
     out.selecao.final.notas = Object.assign({}, out.selecao.final.notas);
     out.selecao.avaliacao.criterios = lista(out.selecao.avaliacao.criterios).map(c => Object.assign({ id: uid('cr'), texto: '', peso: 1 }, c));
